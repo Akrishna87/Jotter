@@ -1,0 +1,113 @@
+<!doctype html><html><head><meta charset="utf-8"><style>
+body{margin:0;background:#fff;font-family:"Liberation Sans",Arial,sans-serif}
+text{font-size:15px;fill:#1d1a16}
+.t{font-weight:700;font-size:16px}
+.s{font-size:13px;fill:#5b544a}
+.grp{font-weight:700;font-size:18px}
+.phone{fill:#fff7ec;stroke:#c9781a;stroke-width:2}
+.pc{fill:#ffffff;stroke:#e0b27a;stroke-width:1.5}
+.cf{fill:#eef4ff;stroke:#3b6fd8;stroke-width:2}
+.cc{fill:#ffffff;stroke:#8fb0ee;stroke-width:1.5}
+.ext{fill:#f4f4f2;stroke:#8a857c;stroke-width:1.5}
+.w{stroke:#4a453e;stroke-width:2;fill:none}
+.d{stroke:#4a453e;stroke-width:2;fill:none;stroke-dasharray:6 5}
+.lab{font-size:13px;fill:#2f2a24}
+</style></head><body>
+<svg xmlns="http://www.w3.org/2000/svg" width="1450" height="800" viewBox="0 0 1450 800">
+<defs>
+<marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#4a453e"/></marker>
+</defs>
+<rect width="1450" height="800" fill="#fff"/>
+
+<!-- Phone -->
+<rect class="phone" x="30" y="30" width="440" height="470" rx="18"/>
+<text class="grp" x="50" y="62">Your phone · Jotter app</text>
+<rect class="pc" x="50" y="80" width="400" height="66" rx="10"/>
+<text class="t" x="66" y="106">Account client</text><text class="s" x="66" y="128">Credential Manager · session in Keystore</text>
+<rect class="pc" x="50" y="160" width="400" height="66" rx="10"/>
+<text class="t" x="66" y="186">Block editor</text><text class="s" x="66" y="208">One EditText per block · block select mode</text>
+<rect class="pc" x="50" y="240" width="400" height="66" rx="10"/>
+<text class="t" x="66" y="266">Note engine</text><text class="s" x="66" y="288">One Automerge document per note</text>
+<rect class="pc" x="50" y="320" width="400" height="66" rx="10"/>
+<text class="t" x="66" y="346">Local store</text><text class="s" x="66" y="368">Note files · Room: outbox, sync state, journal</text>
+<rect class="pc" x="50" y="400" width="400" height="80" rx="10"/>
+<text class="t" x="66" y="426">Sync client</text><text class="s" x="66" y="448">WebSocket while a notebook is open</text><text class="s" x="66" y="468">WorkManager catch-up and retries</text>
+<path class="w" d="M250 226 V238" marker-end="url(#a)"/>
+<path class="w" d="M250 306 V318" marker-end="url(#a)"/>
+<path class="w" d="M250 386 V398" marker-end="url(#a)"/>
+
+<!-- Friend's phone -->
+<rect class="phone" x="30" y="560" width="440" height="100" rx="18"/>
+<text class="grp" x="50" y="596">Friend's phone · Jotter app</text>
+<text class="s" x="50" y="622">Same components, own account and local copy</text>
+<text class="s" x="50" y="642">Edits offline and catches up on reconnect</text>
+
+<!-- Google -->
+<rect class="ext" x="590" y="30" width="230" height="72" rx="12"/>
+<text class="t" x="606" y="60">Google sign-in</text><text class="s" x="606" y="84">Issues Google ID tokens</text>
+
+<!-- CI -->
+<rect class="ext" x="530" y="690" width="320" height="90" rx="12"/>
+<text class="t" x="546" y="718">GitHub Actions CI</text>
+<text class="s" x="546" y="740">Builds and tests the APK and the service</text>
+<text class="s" x="546" y="760">Deploys test on each change, production on release</text>
+
+<!-- Cloudflare -->
+<rect class="cf" x="900" y="30" width="520" height="750" rx="18"/>
+<text class="grp" x="920" y="62">Cloudflare · Jotter service</text>
+<rect class="cc" x="920" y="80" width="480" height="80" rx="10"/>
+<text class="t" x="936" y="106">Gateway Worker</text><text class="s" x="936" y="128">Verifies Google tokens and Jotter sessions</text><text class="s" x="936" y="148">Rate limits · routes to rooms, account indexes and invite registry</text>
+
+<rect class="cc" x="920" y="220" width="290" height="380" rx="10"/>
+<text class="t" x="936" y="246">Notebook rooms</text>
+<text class="s" x="936" y="268">Durable Object, one per shared notebook</text>
+<text class="s" x="936" y="296">Checks role on every message</text>
+<text class="s" x="936" y="316">Persists, then acknowledges</text>
+<text class="s" x="936" y="336">Forwards changes to members</text>
+<text class="s" x="936" y="356">Automerge sync · WebSocket hibernation</text>
+<rect x="936" y="376" width="258" height="208" rx="8" fill="#f6f9ff" stroke="#c4d5f5"/>
+<text class="lab" x="950" y="398" font-weight="700">SQLite storage</text>
+<text class="s" x="950" y="422">members</text>
+<text class="s" x="950" y="448">invitations</text>
+<text class="s" x="950" y="474">notes and tombstones</text>
+<text class="s" x="950" y="500">changes</text>
+<text class="s" x="950" y="526">snapshots</text>
+<text class="s" x="950" y="552">versions (history, restore)</text>
+
+<rect class="cc" x="1225" y="220" width="175" height="170" rx="10"/>
+<text class="t" x="1239" y="246">Account index</text>
+<text class="s" x="1239" y="268">Durable Object,</text><text class="s" x="1239" y="286">one per account</text>
+<text class="s" x="1239" y="314">Owned and shared</text><text class="s" x="1239" y="332">notebooks, pending</text><text class="s" x="1239" y="350">invitations</text>
+<text class="s" x="1239" y="374">Never grants access</text>
+
+<rect class="cc" x="1225" y="410" width="175" height="190" rx="10"/>
+<text class="t" x="1239" y="436">Invite registry</text>
+<text class="s" x="1239" y="458">Durable Object, one</text><text class="s" x="1239" y="476">per email or link hash</text>
+<text class="s" x="1239" y="504">Finds invitations for</text><text class="s" x="1239" y="522">a new sign-in</text>
+<text class="s" x="1239" y="550">Redeems links</text><text class="s" x="1239" y="568">atomically</text>
+
+<path class="w" d="M1055 160 V218" marker-end="url(#a)"/>
+<path class="w" d="M1312 160 V218" marker-end="url(#a)"/>
+
+<rect x="920" y="620" width="480" height="140" rx="10" fill="none" stroke="#8fb0ee" stroke-dasharray="5 4"/>
+<text class="t" x="936" y="648">Two separate deployments</text>
+<text class="s" x="936" y="672">Test: test-only sign-in, used by CI and the emulator tests</text>
+<text class="s" x="936" y="694">Production: Google sign-in only</text>
+<text class="s" x="936" y="716">Each has its own secrets, rooms and account indexes</text>
+<text class="s" x="936" y="738">Logs hold identifiers and error codes, never note text</text>
+
+<!-- arrows between -->
+<path class="w" d="M450 100 L588 70" marker-end="url(#a)"/>
+<text class="lab" x="476" y="72">ID token</text>
+<path class="d" d="M820 66 L918 96" marker-end="url(#a)"/>
+<text class="lab" x="828" y="52">signing keys</text>
+<path class="w" d="M452 136 L918 136" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="lab" x="520" y="158">HTTPS · sign-in, invitations, Shared with me</text>
+<path class="w" d="M452 440 L918 400" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="lab" x="520" y="380">WebSocket via gateway</text>
+<text class="lab" x="520" y="397" fill="#5b544a">changes, acknowledgements, presence</text>
+<path class="w" d="M472 610 L918 520" marker-start="url(#a)" marker-end="url(#a)"/>
+<text class="lab" x="640" y="612">WebSocket via gateway</text>
+<path class="w" d="M852 735 L898 735" marker-end="url(#a)"/>
+<text class="lab" x="854" y="725">deploy</text>
+</svg></body></html>
