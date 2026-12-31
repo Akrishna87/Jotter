@@ -220,7 +220,6 @@ private fun AppContent(data: Data) {
         if (locked) return@LaunchedEffect
         MainActivity.launch.collect { request ->
             if (request == null) return@collect
-            MainActivity.launch.value = null
             val d = Store.data.value
             when (request) {
                 is LaunchRequest.OpenNote -> d.note(request.id)?.let { nav.pages.clear(); nav.open(it) }
@@ -242,6 +241,8 @@ private fun AppContent(data: Data) {
                     }
                 }
             }
+            // Only once it's done, so nothing shared is lost if Android restarts the screen meanwhile.
+            MainActivity.launch.compareAndSet(request, null)
         }
     }
 

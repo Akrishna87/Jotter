@@ -24,6 +24,8 @@ PY
     adb shell wm size || true
   fi
   adb logcat -d > "$OUT/logcat.txt" || true
+  echo "Screens started and restarted:"
+  adb logcat -b events -d | grep -E "wm_(create|new_intent|relaunch|destroy|restart)" | grep "$PKG" | tail -20 || true
   echo "Crashes and errors from the app:"
   grep -A 40 "FATAL EXCEPTION" "$OUT/logcat.txt" | head -80 || true
   exit 1
@@ -63,18 +65,27 @@ wait_for() { # wait_for <dump name> <grep -E pattern> <seconds> <what>
 }
 hide_keyboard() { if adb shell dumpsys input_method | grep -q "mInputShown=true"; then adb shell input keyevent KEYCODE_BACK; sleep 1; fi; }
 
+share() { adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'$1'" -n "$PKG/.MainActivity" > /dev/null; }
+
 adb wait-for-device
 if [ -f "${3:-}" ]; then
   echo "--- Updating from the last release"
   adb install -r "$3"
-  adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'Kept over the update'" -n "$PKG/.MainActivity" > /dev/null
-  wait_for old-note 'content-desc="Note options"' 40 "the last release didn't make a note from shared text"
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  wait_for old-home 'text="Welcome to Jotter"' 40 "the last release didn't start"
+  sleep 5
+  share "Kept over the update"
+  wait_for old-note 'content-desc="Note options"' 30 "the last release didn't make a note from shared text"
   hide_keyboard
   adb shell input keyevent KEYCODE_BACK
   sleep 3
   adb install -r "$APK" || fail "doesn't install over the last release"
   adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
   wait_for updated 'text="Kept over the update"' 30 "a note from the last release was lost in the update"
+  adb shell pm clear "$PKG"
+  # Shared to Jotter while it isn't running.
+  share "Shared to a closed app"
+  wait_for shared-cold 'text="Shared to a closed app"' 40 "text shared while Jotter was closed was lost"
   adb shell pm clear "$PKG"
   echo "PASS: installs over the last release and keeps its notes"
 else
