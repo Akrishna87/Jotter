@@ -44,6 +44,10 @@ jobs:
         with:
           name: Jotter-apk
           path: apk
+      - name: Get the last release, to update from
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download jotter-latest --repo "$GITHUB_REPOSITORY" --pattern Jotter.apk --dir previous || echo "No release yet"
       - name: A voice for the test meeting
         run: sudo apt-get update -q && sudo apt-get install -y -q espeak-ng
       - name: Enable KVM
@@ -60,7 +64,7 @@ jobs:
           profile: pixel_6
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -no-boot-anim -camera-back none
-          script: bash ci/smoke-test.sh apk/Jotter.apk smoke-out
+          script: bash ci/smoke-test.sh apk/Jotter.apk smoke-out previous/Jotter.apk
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -69,6 +73,7 @@ jobs:
 
   publish:
     needs: [build, smoke-test]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write

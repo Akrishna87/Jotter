@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs inside the Android emulator job: Home and the scratch pad, a note with a checklist, tag and
 # reminder, notebooks, Evernote-style search, the trash, templates, and the dark theme.
-# Usage: smoke-test.sh <apk> <output dir>
+# Usage: smoke-test.sh <apk> <output dir> [the last release, to update from]
 set -euo pipefail
 
 APK="$1"
@@ -64,7 +64,22 @@ wait_for() { # wait_for <dump name> <grep -E pattern> <seconds> <what>
 hide_keyboard() { if adb shell dumpsys input_method | grep -q "mInputShown=true"; then adb shell input keyevent KEYCODE_BACK; sleep 1; fi; }
 
 adb wait-for-device
-adb install -r "$APK"
+if [ -f "${3:-}" ]; then
+  echo "--- Updating from the last release"
+  adb install -r "$3"
+  adb shell am start -W -a android.intent.action.SEND -t text/plain --es android.intent.extra.TEXT "'Kept over the update'" -n "$PKG/.MainActivity" > /dev/null
+  wait_for old-note 'content-desc="Note options"' 40 "the last release didn't make a note from shared text"
+  hide_keyboard
+  adb shell input keyevent KEYCODE_BACK
+  sleep 3
+  adb install -r "$APK" || fail "doesn't install over the last release"
+  adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+  wait_for updated 'text="Kept over the update"' 30 "a note from the last release was lost in the update"
+  adb shell pm clear "$PKG"
+  echo "PASS: installs over the last release and keeps its notes"
+else
+  adb install -r "$APK"
+fi
 adb shell settings put global hide_error_dialogs 1 || true
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb shell pm grant "$PKG" android.permission.RECORD_AUDIO || true
@@ -117,9 +132,8 @@ dump note-agenda
 tap note-agenda "Checklist"
 sleep 1
 adb shell input text "Review%sbudget"
-# A pause after Enter, as a person makes: Enter and the next words arriving as one change don't start a new box.
+# No pause after Enter: words typed straight after it must still land in a new box.
 adb shell input keyevent KEYCODE_ENTER
-sleep 1
 adb shell input text "Book%sroom"
 hide_keyboard
 dump note-typed
@@ -508,6 +522,49 @@ sleep 2
 shot 10-home-dark
 echo "PASS: dark theme"
 
+echo "--- The passcode lock covers everything, an open dialog too"
+dump lock-start
+tap lock-start "Browse" last
+sleep 1
+dump lock-browse
+tap lock-browse "Settings"
+sleep 1
+scroll_until lock-settings 'text="Lock with a passcode"' 6 "Settings has no passcode lock"
+tap lock-settings "Lock with a passcode"
+wait_for lock-new 'content-desc="New passcode"' 10 "the passcode dialog didn't open"
+tap lock-new "New passcode"
+sleep 1
+adb shell input text "2580"
+dump lock-again
+tap lock-again "Passcode again"
+sleep 1
+adb shell input text "2580"
+sleep 1
+dump lock-typed
+tap lock-typed "Set passcode" last
+wait_for lock-on 'text="Passcode lock is on"' 10 "the passcode wasn't set"
+tap lock-on "Passcode lock is on"
+wait_for lock-off-dialog 'text="Turn off the passcode[?]"' 10 "no confirmation before turning the passcode off"
+adb shell input keyevent KEYCODE_HOME
+# It locks a minute after being left.
+sleep 65
+adb shell am start -W -n "$PKG/.MainActivity" > /dev/null
+wait_for locked 'text="Jotter is locked"' 10 "Jotter didn't lock over the open dialog"
+shot 10b-locked
+for d in 1 1 1 1; do tap locked "$d"; sleep 0.3; done
+tap locked "Unlock"
+wait_for locked-wrong 'Try again' 10 "a wrong passcode wasn't refused"
+for d in 2 5 8 0; do tap locked-wrong "$d"; sleep 0.3; done
+wait_for unlocked 'text="Turn off the passcode[?]"' 10 "the right passcode didn't unlock Jotter"
+tap unlocked "Turn off" last
+wait_for lock-gone 'text="Lock with a passcode"' 10 "the passcode didn't turn off"
+adb shell input keyevent KEYCODE_BACK
+sleep 1
+dump lock-end
+tap lock-end "Home" last
+sleep 1
+echo "PASS: passcode lock"
+
 echo "--- A recording, transcribed on the phone and summarised"
 dump home-dark
 tap home-dark "New note" last
@@ -517,6 +574,7 @@ dump rec-note
 tap rec-note "Record audio"
 wait_for recording 'content-desc="Stop recording"' 15 "recording didn't start"
 sleep 4
+adb shell dumpsys activity services "$PKG" | grep -A 25 RecordingService | grep -q "isForeground=true" || fail "recording doesn't run as a foreground service, so it would go silent with the screen off"
 dump recording
 tap recording "Stop recording"
 sleep 2
