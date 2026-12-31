@@ -32,17 +32,17 @@ set(LLAMA_CURL OFF CACHE BOOL "" FORCE)
 set(LLAMA_OPENSSL OFF CACHE BOOL "" FORCE)
 
 include(FetchContent)
-# Both released on 10 September 2026 with ggml 0.23.0. llama.cpp comes first so its ggml is the one
-# built; whisper.cpp then uses it instead of its own copy.
+# llama.cpp of 4 December 2026 (ggml 1.2.0) and whisper.cpp of 23 November 2026 (made with ggml 1.0.0).
+# llama.cpp comes first so its ggml is the one built; whisper.cpp then uses it instead of its own copy.
 FetchContent_Declare(
     llama
     GIT_REPOSITORY https://github.com/ggml-org/llama.cpp.git
-    GIT_TAG 50182a53fa2c26bd2a7fc31d855231effdc2f4ad # b10900
+    GIT_TAG 1579b02545274244eb159d204218d8dfab37baf0 # v1.1.1
 )
 FetchContent_Declare(
     whisper
     GIT_REPOSITORY https://github.com/ggml-org/whisper.cpp.git
-    GIT_TAG 927cfce34f31707e17f2bff35c349632fb9e2c3a # v1.9.4
+    GIT_TAG 96ec4d9823e9d0211944172da35f9f29134af990 # v1.9.6
 )
 FetchContent_MakeAvailable(llama whisper)
 

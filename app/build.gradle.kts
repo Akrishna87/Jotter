@@ -99,5 +99,5 @@ dependencies {
 
     testImplementation("junit:junit:4.13.2")
     // Android's own org.json is only a stub in local unit tests.
-    testImplementation("org.json:json:20240303")
+    testImplementation("org.json:json:20260719")
 }
