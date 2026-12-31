@@ -45,6 +45,9 @@ object Exports {
     fun print(activity: Activity, notes: List<Note>) {
         val name = notes.singleOrNull()?.title?.ifBlank { "Untitled" } ?: "Jotter notes"
         val web = WebView(activity)
+        // Nothing is fetched from the web: a picture's address in an imported note could be a tracker.
+        web.settings.blockNetworkLoads = true
+        web.settings.allowFileAccess = false
         web.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView, url: String?) {
                 val pm = activity.getSystemService(PrintManager::class.java) ?: return
@@ -56,16 +59,16 @@ object Exports {
         web.loadDataWithBaseURL(null, html(activity, notes), "text/html", "utf-8", null)
     }
 
-    private fun write(context: Context, uri: Uri, text: String): Boolean = runCatching {
-        context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(text.toByteArray()) }
+    private fun write(context: Context, uri: Uri, text: (Appendable) -> Unit): Boolean = runCatching {
+        context.contentResolver.openOutputStream(uri, "wt")!!.bufferedWriter().use(text)
         true
     }.getOrDefault(false)
 
-    fun writeHtml(context: Context, uri: Uri, notes: List<Note>) = write(context, uri, html(context, notes))
+    fun writeHtml(context: Context, uri: Uri, notes: List<Note>) = write(context, uri) { it.append(html(context, notes)) }
 
-    fun writeMarkdown(context: Context, uri: Uri, note: Note) = write(context, uri, markdown(note))
+    fun writeMarkdown(context: Context, uri: Uri, note: Note) = write(context, uri) { it.append(markdown(note)) }
 
-    fun writeEnex(context: Context, uri: Uri, notes: List<Note>) = write(context, uri, Enex.export(notes, { Files.bytes(context, it) }))
+    fun writeEnex(context: Context, uri: Uri, notes: List<Note>) = write(context, uri) { out -> Enex.export(out, notes, { Files.bytes(context, it) }) }
 
     /** A file name made from a note's title. */
     fun fileName(note: Note?, ext: String): String =

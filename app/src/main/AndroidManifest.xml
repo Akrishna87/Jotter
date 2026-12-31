@@ -11,6 +11,8 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <!-- Keeps the microphone on while recording with the screen off. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
     <!-- Unlocking with a fingerprint. -->
     <uses-permission android:name="android.permission.USE_BIOMETRIC" />
 
@@ -77,6 +79,12 @@
             android:name=".TranscribeService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- Runs while recording a note. -->
+        <service
+            android:name=".RecordingService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <!-- Opens and shares attachments, and hands the camera a file to write photos to. -->
         <provider

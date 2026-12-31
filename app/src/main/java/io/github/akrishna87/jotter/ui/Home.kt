@@ -2,7 +2,6 @@ package io.github.akrishna87.jotter.ui
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -36,7 +35,6 @@ import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -191,10 +189,17 @@ private fun ScratchPad(data: Data) {
     val nav = LocalNav.current
     val actions = LocalActions.current
     var text by remember { mutableStateOf(TextFieldValue(data.settings.scratchPad)) }
+    var saved by remember { mutableStateOf(text.text) }
+    fun save() {
+        if (text.text == saved) return
+        saved = text.text
+        Store.updateSettings { it.copy(scratchPad = text.text) }
+    }
     LaunchedEffect(text.text) {
         delay(600)
-        if (text.text != Store.data.value.settings.scratchPad) Store.updateSettings { it.copy(scratchPad = text.text) }
+        save()
     }
+    SaveOnLeave { save() }
     val shape = RoundedCornerShape(16.dp)
     Column(
         Modifier
@@ -215,14 +220,14 @@ private fun ScratchPad(data: Data) {
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
             if (text.text.isNotBlank()) {
-                TextButton(onClick = { text = TextFieldValue(""); Store.updateSettings { it.copy(scratchPad = "") } }) { Text("Clear") }
+                TextButton(onClick = { text = TextFieldValue(""); save() }) { Text("Clear") }
                 TextButton(onClick = {
                     val lines = text.text.trim().lines()
                     val nb = data.settings.defaultNotebookId?.takeIf { id -> data.notebooks.any { it.id == id } } ?: data.notebooks.sortedBy { it.createdAt }.first().id
                     val note = Note(title = lines.first().take(80), body = lines.drop(1).joinToString("\n").trim(), notebookId = nb)
                     Store.addNotes(listOf(note))
                     text = TextFieldValue("")
-                    Store.updateSettings { it.copy(scratchPad = "") }
+                    save()
                     actions.message("Saved as a note")
                     nav.open(note)
                 }) { Text("Save as note") }

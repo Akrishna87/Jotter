@@ -1,7 +1,10 @@
 package io.github.akrishna87.jotter.ui
 
 import android.graphics.Color as AndroidColor
+import android.app.Activity
+import android.os.Build
 import android.text.format.DateFormat
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -21,18 +24,13 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Menu
-import androidx.compose.material3.FloatingActionButton
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -49,9 +47,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -169,6 +167,15 @@ fun JotterApp() {
         val style = if (dark) SystemBarStyle.dark(AndroidColor.TRANSPARENT) else SystemBarStyle.light(AndroidColor.TRANSPARENT, AndroidColor.TRANSPARENT)
         activity?.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
     }
+    // With a passcode, the recent apps list doesn't show what was on screen.
+    val hidden = data.settings.passcode != null
+    LaunchedEffect(hidden) {
+        when {
+            Build.VERSION.SDK_INT >= 33 -> activity?.setRecentsScreenshotEnabled(!hidden)
+            hidden -> activity?.window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            else -> activity?.window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        }
+    }
     JotterTheme(dark) { AppContent(data) }
 }
 
@@ -204,6 +211,9 @@ private fun AppContent(data: Data) {
     if (data.settings.passcode == null && locked) locked = false
 
     BackHandler(enabled = nav.pages.isNotEmpty() && !locked) { nav.pop() }
+
+    val saveFailing by Store.saveFailing.collectAsStateWithLifecycle()
+    LaunchedEffect(saveFailing) { if (saveFailing) actions.message("Your changes aren't being saved. Is the phone's storage full?") }
 
     // What the app was opened for, once it's unlocked.
     LaunchedEffect(locked) {
@@ -277,10 +287,17 @@ private fun AppContent(data: Data) {
             )
 
             if (locked) {
-                LockScreen(data.settings) {
-                    Lock.unlocked = true
-                    Lock.leftAt = 0L
-                    locked = false
+                Surface(Modifier.fillMaxSize()) {}
+                // In a window of its own, so it also covers any dialog that was open when Jotter was left.
+                Dialog(
+                    onDismissRequest = { (context as? Activity)?.moveTaskToBack(true) },
+                    properties = DialogProperties(dismissOnClickOutside = false, usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
+                ) {
+                    LockScreen(data.settings) {
+                        Lock.unlocked = true
+                        Lock.leftAt = 0L
+                        locked = false
+                    }
                 }
             }
         }

@@ -187,7 +187,7 @@ class EvernoteTest {
             attachments = listOf(a),
             source = "https://example.com",
         )
-        val xml = Enex.export(listOf(note), { if (it.id == "img") png else null })
+        val xml = buildString { Enex.export(this, listOf(note), { if (it.id == "img") png else null }) }
         assertTrue(xml.contains("<en-media type=\"image/png\" hash=\"${Enex.md5(png)}\"/>"))
         val back = Enex.import(xml, "nb").single()
         val n = back.note
@@ -270,5 +270,17 @@ class EvernoteTest {
             templates = listOf(Template(name = "Mine", body = "x")),
         )
         assertEquals(d, Data.fromJson(JSONObject(d.toJson().toString())))
+    }
+
+    @Test
+    fun badInputIsHarmless() {
+        // A number too big for a date used to crash the search while it was typed.
+        assertNull(Search.since("day-99999999999999999999", today))
+        assertNull(Search.since("year-999999999999", today))
+        // An attachment id names a file, so a made-up backup can't point it somewhere else.
+        val a = Attachment.fromJson(JSONObject().put("id", "../jotter").put("name", "x"))
+        assertTrue(Regex("[A-Za-z0-9_-]+").matches(a.id))
+        assertEquals("abc-1", Attachment.fromJson(JSONObject().put("id", "abc-1")).id)
+        assertEquals("a\tb&lt;", Html.escape("a\u0000\tb\u001B<"))
     }
 }

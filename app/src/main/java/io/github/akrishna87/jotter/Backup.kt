@@ -5,10 +5,10 @@ import android.net.Uri
 import io.github.akrishna87.jotter.model.Data
 import org.json.JSONObject
 
-/** Saves everything to a JSON file the user picks, and reads one back. */
+/** Saves everything but the passcode to a JSON file the user picks, and reads one back. */
 object Backup {
     fun export(context: Context, uri: Uri): Boolean = runCatching {
-        val json = Store.data.value.toJson().toString(2)
+        val json = Store.data.value.let { it.copy(settings = it.settings.copy(passcode = null)) }.toJson().toString(2)
         context.contentResolver.openOutputStream(uri, "wt")!!.use { it.write(json.toByteArray()) }
         true
     }.getOrDefault(false)

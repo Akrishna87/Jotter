@@ -6,7 +6,10 @@ package io.github.akrishna87.jotter.model
  * just its name.
  */
 object Html {
-    fun escape(s: String): String = s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
+    // Control characters aren't allowed in XML: one would make a whole .enex file unreadable.
+    private val control = Regex("[\\x00-\\x08\\x0B\\x0C\\x0E-\\x1F]")
+
+    fun escape(s: String): String = s.replace(control, "").replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;").replace("\"", "&quot;")
 
     /** A whole page for one or more notes, ready to print or save. */
     fun page(notes: List<Note>, media: (Attachment) -> String? = { null }): String = buildString {

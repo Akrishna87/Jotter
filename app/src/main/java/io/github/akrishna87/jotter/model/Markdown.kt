@@ -82,6 +82,11 @@ object Markdown {
                     if (!tableSeparator.matches(lines[j].trim())) rows += cells(lines[j])
                     j++
                 }
+                // Nothing but separator lines isn't a table.
+                if (rows.isEmpty()) {
+                    while (i < j) out += parseLine(i, lines[i++].trimEnd())
+                    continue
+                }
                 val width = rows.maxOf { it.size }
                 out += Block.Table(i, j - 1, rows.map { r -> r + List(width - r.size) { "" } })
                 i = j
@@ -248,19 +253,21 @@ object Markdown {
     /**
      * Keeps lists going while typing. When a new line is typed after a list item, the new line gets
      * the next marker ("[ ] ", "- " or the next number) at the same indent. Pressing enter on an empty
-     * item ends the list. Returns the text and cursor to use instead, or null to keep the edit as typed.
+     * item ends the list. Words can arrive together with the new line, when typing fast. Returns the
+     * text and cursor to use instead, or null to keep the edit as typed.
      */
     fun continueList(old: String, new: String, cursor: Int): Pair<String, Int>? {
-        if (new.length != old.length + 1 || cursor < 1 || cursor > new.length || new[cursor - 1] != '\n') return null
-        if (old.substring(0, cursor - 1) != new.substring(0, cursor - 1) || old.substring(cursor - 1) != new.substring(cursor)) return null
-        val lineStart = old.lastIndexOf('\n', cursor - 2) + 1
-        val line = old.substring(lineStart, cursor - 1)
+        val typed = inserted(old, new, cursor) ?: return null
+        val at = cursor - typed.length
+        if (typed[0] != '\n' || typed.lastIndexOf('\n') != 0 || listPrefix(typed.substring(1)).isNotEmpty()) return null
+        val lineStart = old.lastIndexOf('\n', at - 1) + 1
+        val line = old.substring(lineStart, at)
         val prefix = listPrefix(line)
         if (prefix.isEmpty()) return null
         if (line.substring(prefix.length).isBlank()) {
             // Enter on an empty item: drop its marker instead of starting another.
-            val text = old.substring(0, lineStart) + old.substring(cursor - 1)
-            return text to lineStart
+            val text = old.substring(0, lineStart) + typed.substring(1) + old.substring(at)
+            return text to lineStart + typed.length - 1
         }
         val indent = prefix.takeWhile { it == ' ' || it == '\t' }
         val marker = prefix.substring(indent.length)
@@ -272,8 +279,29 @@ object Markdown {
             }
             else -> marker
         }
-        val text = new.substring(0, cursor) + indent + nextMarker + new.substring(cursor)
+        val text = new.substring(0, at + 1) + indent + nextMarker + new.substring(at + 1)
         return text to cursor + indent.length + nextMarker.length
+    }
+
+    /** What was typed at [cursor] to turn [old] into [new]; null if the change was anything else. */
+    private fun inserted(old: String, new: String, cursor: Int): String? {
+        val at = cursor - (new.length - old.length)
+        if (at < 0 || at >= cursor || cursor > new.length) return null
+        if (!new.startsWith(old.substring(0, at)) || new.substring(cursor) != old.substring(at)) return null
+        return new.substring(at, cursor)
+    }
+
+    /**
+     * A text box keeps adding to its own text until it has drawn the text it was given, so letters typed
+     * straight after [continueList] changed [raw] to [continued] arrive without the new marker. Puts
+     * those letters after the marker; null once the box has caught up.
+     */
+    fun catchUp(raw: String, continued: Pair<String, Int>, new: String, cursor: Int): Pair<String, Int>? {
+        val typed = inserted(raw, new, cursor) ?: return null
+        val at = cursor - typed.length
+        val (text, end) = continued
+        if (end > at && typed.startsWith(text.substring(at, end))) return null
+        return text.substring(0, end) + typed + text.substring(end) to end + typed.length
     }
 
     /**

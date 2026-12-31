@@ -1,9 +1,12 @@
 package io.github.akrishna87.jotter
 
 import android.content.Context
+import android.util.AtomicFile
+import android.util.Log
 import io.github.akrishna87.jotter.model.Attachment
 import io.github.akrishna87.jotter.model.DEFAULT_NOTEBOOK_ID
 import io.github.akrishna87.jotter.model.Data
+import io.github.akrishna87.jotter.model.Markdown
 import io.github.akrishna87.jotter.model.Note
 import io.github.akrishna87.jotter.model.Notebook
 import io.github.akrishna87.jotter.model.SavedSearch
@@ -18,6 +21,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import org.json.JSONObject
 import java.io.File
+import java.io.IOException
 import java.util.concurrent.Executors
 
 /**
@@ -29,26 +33,51 @@ object Store {
     private val state = MutableStateFlow(Data())
     val data: StateFlow<Data> = state
 
+    private val failing = MutableStateFlow(false)
+
+    /** True while changes can't be saved, usually because the phone's storage is full. */
+    val saveFailing: StateFlow<Boolean> = failing
+
     private val writer = Executors.newSingleThreadExecutor()
-    private var file: File? = null
+    private var file: AtomicFile? = null
     private lateinit var app: Context
 
     @Synchronized
     fun init(context: Context) {
         if (file != null) return
         app = context.applicationContext
-        val f = File(app.filesDir, "jotter.json")
+        val path = File(app.filesDir, "jotter.json")
+        val f = AtomicFile(path)
         file = f
-        val loaded = runCatching { if (f.exists()) Data.fromJson(JSONObject(f.readText())) else null }.getOrNull()
-        state.value = loaded ?: Data.firstRun()
+        val loaded = runCatching { Data.fromJson(JSONObject(f.readFully().decodeToString())) }.getOrNull()
+        state.value = loaded ?: if (path.length() > 0) unreadable(path) else Data.firstRun()
         if (loaded == null) write(state.value)
     }
 
+    /** Starts afresh when the saved notes can't be read, with the old file kept in a note so nothing is lost. */
+    private fun unreadable(path: File): Data {
+        val (a, copy) = Files.create(app, "jotter-unreadable.json", "application/json")
+        path.copyTo(copy, overwrite = true)
+        val kept = a.copy(size = copy.length())
+        return Data(notes = listOf(Note(
+            title = "Jotter couldn't read its saved notes",
+            body = "The file they were in is kept here. Share it somewhere safe before deleting this note.\n" + Markdown.mediaLine(kept),
+            attachments = listOf(kept),
+            pinned = true,
+        )))
+    }
+
     fun update(transform: (Data) -> Data) {
-        val before = state.value
-        val next = synchronized(this) { transform(state.value).also { state.value = it } }
-        if (next === before) return
-        write(next)
+        val before: Data
+        val next: Data
+        // Queued for saving under the lock too, so an older state is never written after a newer one.
+        synchronized(this) {
+            before = state.value
+            next = transform(before)
+            if (next === before) return
+            state.value = next
+            write(next)
+        }
         if (::app.isInitialized) {
             if (next.notes !== before.notes) {
                 Reminders.sync(app, next)
@@ -62,14 +91,18 @@ object Store {
 
     private fun write(d: Data) {
         val f = file ?: return
-        val json = d.toJson().toString()
         writer.execute {
-            val tmp = File(f.parentFile, f.name + ".tmp")
-            tmp.writeText(json)
-            if (!tmp.renameTo(f)) {
-                f.writeText(json)
-                tmp.delete()
-            }
+            failing.value = runCatching {
+                val json = d.toJson().toString().toByteArray()
+                val out = f.startWrite()
+                try {
+                    out.write(json)
+                    f.finishWrite(out)
+                } catch (e: IOException) {
+                    f.failWrite(out)
+                    throw e
+                }
+            }.onFailure { Log.e("Jotter", "Couldn't save", it) }.isFailure
         }
     }
 
@@ -111,18 +144,17 @@ object Store {
 
     fun emptyTrash() {
         val gone = data.value.notes.filter { it.trashed }
-        update { d -> d.copy(notes = d.notes.filter { !it.trashed }) }
+        val ids = gone.map { it.id }.toSet()
+        update { d -> d.copy(notes = d.notes.filter { it.id !in ids }, shortcuts = d.shortcuts.filterNot { it.kind == ShortcutKind.NOTE && it.ref in ids }) }
         gone.flatMap { it.attachments }.forEach { Files.delete(app, it) }
     }
-
-    fun setPinned(id: String, pinned: Boolean) = setNotes(listOf(id)) { it.copy(pinned = pinned) }
 
     fun setReminder(id: String, at: Long?) = setNotes(listOf(id)) { it.copy(reminderAt = at, reminderDone = 0L) }
 
     fun reminderDone(id: String, done: Boolean) = setNotes(listOf(id)) { it.copy(reminderDone = if (done) System.currentTimeMillis() else 0L) }
 
     fun toggleCheck(id: String, line: Int) = update { d ->
-        d.withNote(id) { it.copy(body = io.github.akrishna87.jotter.model.Markdown.toggleCheck(it.body, line), updatedAt = System.currentTimeMillis()) }
+        d.withNote(id) { it.copy(body = Markdown.toggleCheck(it.body, line), updatedAt = System.currentTimeMillis()) }
     }
 
     fun duplicate(id: String): Note? {
@@ -165,10 +197,6 @@ object Store {
 
     fun restoreVersion(id: String, v: Version) = update { d ->
         d.withNote(id) { n -> n.edited(n.copy(title = v.title, body = v.body, updatedAt = System.currentTimeMillis()), Long.MAX_VALUE) }
-    }
-
-    fun addAttachments(id: String, atts: List<Attachment>, lines: String) = update { d ->
-        d.withNote(id) { n -> n.copy(attachments = n.attachments + atts, body = (n.body.trimEnd() + "\n" + lines).trim(), updatedAt = System.currentTimeMillis()) }
     }
 
     fun removeAttachment(id: String, a: Attachment) {
@@ -270,11 +298,6 @@ object Store {
     fun toggleShortcut(s: Shortcut) = update { d ->
         if (d.isShortcut(s)) d.copy(shortcuts = d.shortcuts.filterNot { it.kind == s.kind && it.ref.equals(s.ref, true) })
         else d.copy(shortcuts = d.shortcuts + s)
-    }
-
-    fun moveShortcut(from: Int, to: Int) = update { d ->
-        if (from !in d.shortcuts.indices || to !in d.shortcuts.indices) return@update d
-        d.copy(shortcuts = d.shortcuts.toMutableList().apply { add(to, removeAt(from)) })
     }
 
     fun saveTemplate(t: Template) = update { d ->

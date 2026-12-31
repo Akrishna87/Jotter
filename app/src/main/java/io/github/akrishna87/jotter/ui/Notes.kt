@@ -195,7 +195,7 @@ fun NotesScreen(data: Data, padding: PaddingValues) {
     )
 
     if (newNotebook) {
-        NameDialog("New notebook", confirm = "Create", onSave = { name, _ ->
+        NameDialog("New notebook", confirm = "Create", onSave = { name ->
             val nb = Notebook(name = name)
             Store.saveNotebook(nb)
             notebookId = nb.id
@@ -302,7 +302,7 @@ fun NoteListPage(filter: NoteFilter, data: Data) {
     }
     if (renaming && filter is NoteFilter.InNotebook) {
         val nb = data.notebook(filter.id)
-        NameDialog("Rename notebook", initial = nb.name, onSave = { name, _ -> Store.saveNotebook(nb.copy(name = name)) }, onDismiss = { renaming = false })
+        NameDialog("Rename notebook", initial = nb.name, onSave = { name -> Store.saveNotebook(nb.copy(name = name)) }, onDismiss = { renaming = false })
     }
     if (deleting && filter is NoteFilter.InNotebook) {
         val nb = data.notebook(filter.id)

@@ -52,6 +52,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -60,6 +61,7 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -201,6 +203,9 @@ private fun RecorderDialog(onDone: (Attachment?) -> Unit) {
     var started by remember { mutableStateOf(false) }
     var elapsed by remember { mutableIntStateOf(0) }
     var level by remember { mutableFloatStateOf(0f) }
+    // If the note closes under it (opened from the tile or a notification), the recording is still kept.
+    val finish by rememberUpdatedState(onDone)
+    DisposableEffect(Unit) { onDispose { Recorder.stop()?.let { finish(it) } } }
     LaunchedEffect(Unit) {
         started = Recorder.start(context)
         if (!started) {

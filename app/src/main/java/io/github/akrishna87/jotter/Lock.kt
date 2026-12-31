@@ -6,6 +6,7 @@ import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.Build
 import android.os.CancellationSignal
+import android.os.SystemClock
 import java.security.MessageDigest
 
 /** The passcode lock: a hash of the code is kept (never the code), and a fingerprint can open it too. */
@@ -15,12 +16,15 @@ object Lock {
 
     fun matches(code: String, hash: String?): Boolean = hash != null && hash(code) == hash
 
-    /** When the app last went to the background, so it can lock again after a while. */
+    /**
+     * When the app last went to the background, so it can lock again after a while. Time since the phone
+     * started, which changing the phone's clock doesn't affect.
+     */
     @Volatile var leftAt: Long = 0L
 
     @Volatile var unlocked: Boolean = false
 
-    fun needsUnlock(passcode: String?, lockAfterMinutes: Int, now: Long = System.currentTimeMillis()): Boolean =
+    fun needsUnlock(passcode: String?, lockAfterMinutes: Int, now: Long = SystemClock.elapsedRealtime()): Boolean =
         passcode != null && (!unlocked || (leftAt != 0L && now - leftAt >= lockAfterMinutes * 60_000L))
 
     fun canUseFingerprint(context: Context): Boolean {

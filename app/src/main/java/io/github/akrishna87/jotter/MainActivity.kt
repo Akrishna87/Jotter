@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -37,11 +38,12 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         // Changing configuration (turning the phone) isn't leaving.
-        if (!isChangingConfigurations) Lock.leftAt = System.currentTimeMillis()
+        if (!isChangingConfigurations) Lock.leftAt = SystemClock.elapsedRealtime()
     }
 
     private fun handle(intent: Intent?) {
-        intent ?: return
+        // Reopened from the recent apps list: what it was first opened for is already done.
+        if (intent == null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0) return
         val request: LaunchRequest? = when {
             intent.getStringExtra(EXTRA_OPEN_NOTE) != null -> LaunchRequest.OpenNote(intent.getStringExtra(EXTRA_OPEN_NOTE)!!)
             intent.getStringExtra(EXTRA_NEW) != null -> LaunchRequest.NewNote(intent.getStringExtra(EXTRA_NEW)!!)

@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -78,7 +77,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -158,6 +156,8 @@ fun NoteEditorPage(page: Page.NotePage, data: Data) {
     var savingTemplate by remember { mutableStateOf(false) }
     var templatePicker by remember { mutableStateOf(false) }
     var focusBody by remember { mutableStateOf(false) }
+    // The last new line that continued a list: the text as typed, and with its marker.
+    var lastContinued by remember(id) { mutableStateOf<Pair<String, Pair<String, Int>>?>(null) }
     val bodyFocus = remember { FocusRequester() }
     val titleFocus = remember { FocusRequester() }
     val styles = noteStyles(data.settings.textSize.scale)
@@ -186,7 +186,7 @@ fun NoteEditorPage(page: Page.NotePage, data: Data) {
         delay(700)
         save()
     }
-    DisposableEffect(id) { onDispose { save() } }
+    SaveOnLeave { save() }
 
     // Starts editing with the cursor at the end of the text (on a new line when [newLine]), keyboard up.
     fun editAtEnd(newLine: Boolean = false) {
@@ -357,7 +357,9 @@ fun NoteEditorPage(page: Page.NotePage, data: Data) {
                 PlainField(
                     value = body,
                     onChange = { new ->
-                        val continued = if (new.selection.collapsed) Markdown.continueList(body.text, new.text, new.selection.start) else null
+                        val caughtUp = lastContinued?.let { (raw, c) -> Markdown.catchUp(raw, c, new.text, new.selection.end) }
+                        val continued = caughtUp ?: if (new.selection.collapsed) Markdown.continueList(body.text, new.text, new.selection.start) else null
+                        if (caughtUp == null) lastContinued = continued?.let { new.text to it }
                         body = if (continued != null) TextFieldValue(continued.first, TextRange(continued.second)) else new
                     },
                     placeholder = "Start writing, or use the toolbar below",
@@ -465,7 +467,7 @@ fun NoteEditorPage(page: Page.NotePage, data: Data) {
     }
     if (templatePicker) TemplatePickerDialog(data, onPick = ::useTemplate, onDismiss = { templatePicker = false })
     if (savingTemplate) {
-        NameDialog("Save as template", initial = title.text.trim(), confirm = "Save", onSave = { name, _ ->
+        NameDialog("Save as template", initial = title.text.trim(), confirm = "Save", onSave = { name ->
             Store.saveTemplate(Template(name = name, title = title.text.trim(), body = body.text.trimEnd()))
             actions.message("Template saved")
         }, onDismiss = { savingTemplate = false })

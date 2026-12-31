@@ -104,7 +104,7 @@ fun NotebooksScreen(data: Data, padding: PaddingValues) {
     }
 
     if (newNotebook) {
-        NameDialog("New notebook", confirm = "Create", onSave = { name, _ ->
+        NameDialog("New notebook", confirm = "Create", onSave = { name ->
             val nb = Notebook(name = name)
             Store.saveNotebook(nb)
             nav.push(Page.NoteList(NoteFilter.InNotebook(nb.id)))

@@ -47,8 +47,11 @@ data class Attachment(
     fun toJson(): JSONObject = JSONObject().put("id", id).put("name", name).put("mime", mime).put("size", size).put("createdAt", createdAt)
 
     companion object {
+        // The id names the file, so one from a backup mustn't lead out of the attachments folder.
+        private val safeId = Regex("[A-Za-z0-9_-]+")
+
         fun fromJson(o: JSONObject) = Attachment(
-            id = o.optString("id").ifEmpty { newId() },
+            id = o.optString("id").takeIf(safeId::matches) ?: newId(),
             name = o.optString("name"),
             mime = o.optString("mime").ifEmpty { "application/octet-stream" },
             size = o.optLong("size"),

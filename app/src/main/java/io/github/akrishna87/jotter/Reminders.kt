@@ -37,7 +37,11 @@ object Reminders {
             val at = n.reminderAt
             if (at != null && n.reminderDone == 0L && at > now) n.id to at else null
         }.toMap()
-        for (id in before - wanted.keys) alarms.cancel(alarm(context, id))
+        for (id in before - wanted.keys) {
+            alarms.cancel(alarm(context, id))
+            // Came due without its alarm going off, as when the phone was turned off.
+            data.note(id)?.takeIf { !it.trashed && it.reminderDone == 0L && (it.reminderAt ?: Long.MAX_VALUE) <= now }?.let { show(context, it) }
+        }
         for ((id, at) in wanted) {
             runCatching {
                 if (canScheduleExact(context)) alarms.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, alarm(context, id))
@@ -45,6 +49,13 @@ object Reminders {
             }
         }
         prefs.edit().putStringSet(KEY_SCHEDULED, wanted.keys).apply()
+    }
+
+    /** Shows the reminder for [note], whose alarm went off. */
+    fun due(context: Context, note: Note) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        prefs.edit().putStringSet(KEY_SCHEDULED, prefs.getStringSet(KEY_SCHEDULED, emptySet()).orEmpty() - note.id).apply()
+        show(context, note)
     }
 
     fun canScheduleExact(context: Context): Boolean =
@@ -63,7 +74,7 @@ object Reminders {
         PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
     )
 
-    fun show(context: Context, note: Note) {
+    private fun show(context: Context, note: Note) {
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) return
         val manager = context.getSystemService(NotificationManager::class.java) ?: return
         if (manager.getNotificationChannel(CHANNEL) == null) {
@@ -80,7 +91,8 @@ object Reminders {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
         )
-        val text = Markdown.plain(note.body, 300)
+        // A locked Jotter shows only the title.
+        val text = if (Store.data.value.settings.passcode == null) Markdown.plain(note.body, 300) else ""
         val n = NotificationCompat.Builder(context, CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_jotter)
             .setColor(ContextCompat.getColor(context, R.color.brand))
@@ -106,7 +118,7 @@ class ReminderReceiver : BroadcastReceiver() {
         when (intent.action) {
             Reminders.ACTION_REMIND -> {
                 val n = Store.data.value.note(id) ?: return
-                if (!n.trashed && n.reminderDone == 0L) Reminders.show(context, n)
+                if (!n.trashed && n.reminderDone == 0L) Reminders.due(context, n)
             }
             Reminders.ACTION_DONE -> {
                 if (id == null) return

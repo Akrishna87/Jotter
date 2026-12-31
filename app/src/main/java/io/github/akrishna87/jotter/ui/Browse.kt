@@ -144,7 +144,7 @@ fun BrowseScreen(data: Data, padding: PaddingValues) {
         }
     }
     if (newNotebook) {
-        NameDialog("New notebook", confirm = "Create", onSave = { name, _ -> Store.saveNotebook(Notebook(name = name)) }, onDismiss = { newNotebook = false })
+        NameDialog("New notebook", confirm = "Create", onSave = { name -> Store.saveNotebook(Notebook(name = name)) }, onDismiss = { newNotebook = false })
     }
 }
 
@@ -209,13 +209,13 @@ fun NotebooksPage(data: Data) {
             items(data.notebooksIn(null), key = { it.id }) { nb -> ManageNotebookRow(nb, data, { renaming = nb }, { stacking = nb }, { deleting = nb }) }
         }
     }
-    if (adding) NameDialog("New notebook", confirm = "Create", onSave = { name, _ -> Store.saveNotebook(Notebook(name = name)) }, onDismiss = { adding = false })
-    renaming?.let { nb -> NameDialog("Rename notebook", initial = nb.name, onSave = { name, _ -> Store.saveNotebook(nb.copy(name = name)) }, onDismiss = { renaming = null }) }
+    if (adding) NameDialog("New notebook", confirm = "Create", onSave = { name -> Store.saveNotebook(Notebook(name = name)) }, onDismiss = { adding = false })
+    renaming?.let { nb -> NameDialog("Rename notebook", initial = nb.name, onSave = { name -> Store.saveNotebook(nb.copy(name = name)) }, onDismiss = { renaming = null }) }
     stacking?.let { nb ->
         StackDialog(data, nb, onDismiss = { stacking = null })
     }
     renamingStack?.let { s ->
-        NameDialog("Rename stack", initial = s, label = "Stack name", onSave = { name, _ -> Store.renameStack(s, name) }, onDismiss = { renamingStack = null })
+        NameDialog("Rename stack", initial = s, label = "Stack name", onSave = { name -> Store.renameStack(s, name) }, onDismiss = { renamingStack = null })
     }
     deleting?.let { nb ->
         val n = data.liveNotes.count { it.notebookId == nb.id }
@@ -291,7 +291,7 @@ private fun StackDialog(data: Data, nb: Notebook, onDismiss: () -> Unit) {
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
     if (newStack) {
-        NameDialog("New stack", label = "Stack name", confirm = "Create", onSave = { name, _ -> Store.saveNotebook(nb.copy(stack = name)); onDismiss() }, onDismiss = { newStack = false })
+        NameDialog("New stack", label = "Stack name", confirm = "Create", onSave = { name -> Store.saveNotebook(nb.copy(stack = name)); onDismiss() }, onDismiss = { newStack = false })
     }
 }
 
@@ -346,8 +346,8 @@ fun TagsPage(data: Data) {
             }
         }
     }
-    if (adding) NameDialog("New tag", label = "Tag", confirm = "Add", onSave = { name, _ -> Store.addTag(name, null) }, onDismiss = { adding = false })
-    renaming?.let { t -> NameDialog("Rename #$t", initial = t, label = "Tag", onSave = { name, _ -> Store.renameTag(t, name) }, onDismiss = { renaming = null }) }
+    if (adding) NameDialog("New tag", label = "Tag", confirm = "Add", onSave = { name -> Store.addTag(name, null) }, onDismiss = { adding = false })
+    renaming?.let { t -> NameDialog("Rename #$t", initial = t, label = "Tag", onSave = { name -> Store.renameTag(t, name) }, onDismiss = { renaming = null }) }
     nesting?.let { t -> TagParentDialog(data, t, onDismiss = { nesting = null }) }
     deleting?.let { t ->
         ConfirmDialog("Delete #$t?", "It comes off every note. The notes stay, and tags under it move up a level.", "Delete", onConfirm = { Store.deleteTag(t) }, onDismiss = { deleting = null })

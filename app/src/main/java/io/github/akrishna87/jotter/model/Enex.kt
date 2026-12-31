@@ -20,8 +20,8 @@ object Enex {
 
     fun md5(bytes: ByteArray): String = MessageDigest.getInstance("MD5").digest(bytes).joinToString("") { "%02x".format(it) }
 
-    /** [notes] as an .enex file. [bytes] reads an attachment's file; attachments it can't read are left out. */
-    fun export(notes: List<Note>, bytes: (Attachment) -> ByteArray?, now: Long = System.currentTimeMillis()): String = buildString {
+    /** Writes [notes] to [out] as an .enex file, a note at a time. [bytes] reads an attachment's file; attachments it can't read are left out. */
+    fun export(out: Appendable, notes: List<Note>, bytes: (Attachment) -> ByteArray?, now: Long = System.currentTimeMillis()): Unit = with(out) {
         append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n")
         append("<!DOCTYPE en-export SYSTEM \"http://xml.evernote.com/pub/evernote-export4.dtd\">\n")
         append("<en-export export-date=\"${stamp.format(Instant.ofEpochMilli(now))}\" application=\"Jotter\" version=\"1\">\n")
@@ -38,7 +38,7 @@ object Enex {
             for (t in n.tags) append("<tag>").append(Html.escape(t)).append("</tag>\n")
             append("<note-attributes>")
             if (n.source.isNotBlank()) append("<source-url>").append(Html.escape(n.source)).append("</source-url>")
-            n.reminderAt?.let { append("<reminder-order>").append(it).append("</reminder-order><reminder-time>").append(stamp.format(Instant.ofEpochMilli(it))).append("</reminder-time>") }
+            n.reminderAt?.let { append("<reminder-order>$it</reminder-order><reminder-time>").append(stamp.format(Instant.ofEpochMilli(it))).append("</reminder-time>") }
             if (n.reminderDone != 0L) append("<reminder-done-time>").append(stamp.format(Instant.ofEpochMilli(n.reminderDone))).append("</reminder-done-time>")
             append("</note-attributes>\n")
             append("<content><![CDATA[").append(enml.replace("]]>", "]]]]><![CDATA[>")).append("]]></content>\n")
@@ -51,6 +51,7 @@ object Enex {
             append("</note>\n")
         }
         append("</en-export>\n")
+        Unit
     }
 
     /** Reads an .enex file into notes for [notebookId]. Throws if it isn't one. */

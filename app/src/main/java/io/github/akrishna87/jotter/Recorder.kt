@@ -1,9 +1,14 @@
 package io.github.akrishna87.jotter
 
+import android.app.Service
 import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
 import android.media.MediaPlayer
 import android.media.MediaRecorder
 import android.os.Build
+import android.os.IBinder
+import androidx.core.app.ServiceCompat
 import io.github.akrishna87.jotter.model.Attachment
 import java.io.File
 import java.time.LocalDateTime
@@ -14,6 +19,7 @@ object Recorder {
     private var recorder: MediaRecorder? = null
     private var recording: Pair<Attachment, File>? = null
     private var player: MediaPlayer? = null
+    private var stopService = {}
     var playingId: String? = null
         private set
 
@@ -35,6 +41,9 @@ object Recorder {
             r.start()
             recorder = r
             recording = a to f
+            val service = Intent(context.applicationContext, RecordingService::class.java)
+            context.applicationContext.startService(service)
+            stopService = { context.applicationContext.stopService(service) }
             true
         }.getOrElse { f.delete(); false }
     }
@@ -50,6 +59,7 @@ object Recorder {
         recording = null
         val ok = runCatching { r.stop() }.isSuccess
         r.release()
+        stopService()
         return if (ok && f.length() > 0) a.copy(size = f.length()) else null.also { f.delete() }
     }
 
@@ -58,6 +68,7 @@ object Recorder {
         recorder = null
         recording?.second?.delete()
         recording = null
+        stopService()
     }
 
     fun play(context: Context, a: Attachment, fromMs: Int = 0, onDone: () -> Unit): Boolean {
@@ -94,5 +105,19 @@ object Recorder {
     fun clock(ms: Int): String {
         val s = ms / 1000
         return "%d:%02d".format(s / 60, s % 60)
+    }
+}
+
+/**
+ * Runs while recording. Android gives an app in the background (or with the screen off) silence
+ * instead of the microphone unless it shows a notification like this one.
+ */
+class RecordingService : Service() {
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        val type = if (Build.VERSION.SDK_INT >= 30) ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
+        runCatching { ServiceCompat.startForeground(this, Notifier.RECORDING_ID, Notifier.recording(this), type) }
+        return START_NOT_STICKY
     }
 }

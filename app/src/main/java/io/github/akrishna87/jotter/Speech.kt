@@ -31,12 +31,13 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
-import java.nio.ByteBuffer
 import java.nio.ByteOrder
 
 /** whisper.cpp, compiled into the app. Every call is on the caller's thread and can take a while. */
@@ -331,9 +332,10 @@ object Transcriber {
     private val queue = ArrayDeque<Request>()
     @Volatile private var cancelledIds = emptySet<String>()
 
-    private fun set(id: String, job: Job?) {
-        state.value = if (job == null) state.value - id else state.value + (id to job)
-    }
+    /** The recording being worked on, so cancelling one that's waiting doesn't stop it. */
+    private var current: String? = null
+
+    private fun set(id: String, job: Job?) = state.update { if (job == null) it - id else it + (id to job) }
 
     /** Transcribes a recording, then writes a smart summary if the summary model is already on the phone. */
     fun start(context: Context, attachment: Attachment, noteId: String) = enqueue(context, Request(attachment, noteId, summarize = false))
@@ -356,19 +358,25 @@ object Transcriber {
         synchronized(queue) {
             cancelledIds = cancelledIds + attachmentId
             queue.removeAll { it.attachment.id == attachmentId }
+            if (current == attachmentId && Whisper.available()) Whisper.setCancelled(true)
         }
-        if (Whisper.available()) Whisper.setCancelled(true)
         set(attachmentId, null)
     }
 
-    private fun next(): Request? = synchronized(queue) { queue.removeFirstOrNull() }
+    private fun next(): Request? = synchronized(queue) {
+        queue.removeFirstOrNull().also {
+            current = it?.attachment?.id
+            if (it != null && Whisper.available()) Whisper.setCancelled(false)
+        }
+    }
+
+    internal fun hasWork(): Boolean = synchronized(queue) { queue.isNotEmpty() }
 
     /** Works through the queue; [onProgress] keeps the notification up to date. */
     internal fun runAll(context: Context, onProgress: (String) -> Unit) {
         while (true) {
             val r = next() ?: return
             val id = r.attachment.id
-            if (Whisper.available()) Whisper.setCancelled(false)
             val result = runCatching { if (r.summarize) summarizeNow(context, r, onProgress) else transcribe(context, r, onProgress) }
                 .getOrElse { "Stopped: ${it.message ?: "unknown error"}" }
             set(id, null)
@@ -538,6 +546,7 @@ object Transcriber {
 class TranscribeService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var running = false
+    private var lastStart = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -549,16 +558,32 @@ class TranscribeService : Service() {
         Store.init(this)
         val type = if (Build.VERSION.SDK_INT >= 29) ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC else 0
         ServiceCompat.startForeground(this, Notifier.PROGRESS_ID, Notifier.progress(this, "Getting ready to transcribe"), type)
+        lastStart = startId
         if (!running) {
             running = true
             scope.launch {
-                Transcriber.runAll(this@TranscribeService) { text -> Notifier.update(this@TranscribeService, text) }
-                running = false
-                ServiceCompat.stopForeground(this@TranscribeService, ServiceCompat.STOP_FOREGROUND_REMOVE)
-                stopSelf()
+                do {
+                    Transcriber.runAll(this@TranscribeService) { text -> Notifier.update(this@TranscribeService, text) }
+                    // On the main thread, where new work is started, so none slips in as this stops.
+                    val finished = withContext(Dispatchers.Main) {
+                        !Transcriber.hasWork().also { more ->
+                            if (!more) {
+                                running = false
+                                ServiceCompat.stopForeground(this@TranscribeService, ServiceCompat.STOP_FOREGROUND_REMOVE)
+                                stopSelf(lastStart)
+                            }
+                        }
+                    }
+                } while (!finished)
             }
         }
         return START_NOT_STICKY
+    }
+
+    /** Android 15 lets this run for six hours a day, and crashes an app that doesn't stop then. */
+    override fun onTimeout(startId: Int, fgsType: Int) {
+        Transcriber.jobs.value.keys.forEach { Transcriber.cancel(it) }
+        stopSelf()
     }
 
     override fun onDestroy() {
@@ -571,14 +596,15 @@ class TranscribeService : Service() {
     }
 }
 
-private object Notifier {
+internal object Notifier {
     const val PROGRESS_ID = 4201
+    const val RECORDING_ID = 4202
     private const val CHANNEL = "transcription"
 
     private fun channel(context: Context) {
         val m = context.getSystemService(NotificationManager::class.java) ?: return
         if (m.getNotificationChannel(CHANNEL) == null) {
-            m.createNotificationChannel(NotificationChannel(CHANNEL, "Transcription", NotificationManager.IMPORTANCE_LOW).apply { description = "Progress while recordings are turned into text" })
+            m.createNotificationChannel(NotificationChannel(CHANNEL, "Recording and transcription", NotificationManager.IMPORTANCE_LOW).apply { description = "While recording, and progress while recordings are turned into text" })
         }
     }
 
@@ -600,6 +626,15 @@ private object Notifier {
         .setProgress(100, Regex("""(\d+)%""").find(text)?.groupValues?.get(1)?.toInt() ?: 0, !text.contains('%'))
         .setContentIntent(open(context, Transcriber.jobs.value.values.firstOrNull()?.noteId))
         .addAction(0, "Cancel", PendingIntent.getService(context, 1, Intent(context, TranscribeService::class.java).setAction(TranscribeService.ACTION_CANCEL), PendingIntent.FLAG_IMMUTABLE))
+        .build()
+
+    fun recording(context: Context) = NotificationCompat.Builder(context, CHANNEL.also { channel(context) })
+        .setSmallIcon(R.drawable.ic_stat_jotter)
+        .setColor(ContextCompat.getColor(context, R.color.brand))
+        .setContentTitle("Recording")
+        .setContentText("Tap to go back to the note")
+        .setOngoing(true)
+        .setContentIntent(open(context, null))
         .build()
 
     private fun allowed(context: Context) =

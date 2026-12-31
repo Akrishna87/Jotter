@@ -5,6 +5,7 @@ import io.github.akrishna87.jotter.model.Markdown
 import io.github.akrishna87.jotter.model.Span
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MarkdownTest {
@@ -60,6 +61,27 @@ class MarkdownTest {
         // Plain lines and other edits are left alone.
         assertNull(Markdown.continueList("plain", "plain\n", 6))
         assertNull(Markdown.continueList("- a", "- ab", 4))
+    }
+
+    @Test
+    fun wordsTypedStraightAfterEnterKeepTheList() {
+        // Enter and the next words arriving as one change.
+        assertEquals("[ ] milk\n[ ] eggs" to 17, Markdown.continueList("[ ] milk", "[ ] milk\neggs", 13))
+        assertEquals("- a\nb" to 5, Markdown.continueList("- a\n- ", "- a\n- \nb", 8))
+        // Words arriving before the text box has drawn the new marker, then once it has.
+        val raw = "[ ] milk\n"
+        val continued = Markdown.continueList("[ ] milk", raw, 9)!!
+        assertEquals("[ ] milk\n[ ] e" to 14, Markdown.catchUp(raw, continued, "[ ] milk\ne", 10))
+        assertEquals("[ ] milk\n[ ] eg" to 15, Markdown.catchUp(raw, continued, "[ ] milk\neg", 11))
+        assertNull(Markdown.catchUp(raw, continued, "[ ] milk\n[ ] e", 14))
+    }
+
+    @Test
+    fun separatorLinesAloneAreNotATable() {
+        val blocks = Markdown.parse("| --- |\n| --- |\nafter")
+        assertEquals(3, blocks.size)
+        assertTrue(blocks.none { it is Block.Table })
+        assertEquals(listOf(0, 1, 2), blocks.map { it.line })
     }
 
     @Test

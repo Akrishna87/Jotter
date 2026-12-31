@@ -1,6 +1,7 @@
 package io.github.akrishna87.jotter
 
 import android.content.ActivityNotFoundException
+import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -43,8 +44,11 @@ object Files {
 
     private fun stamp(): String = DateTimeFormatter.ofPattern("yyyy-MM-dd HH.mm").format(LocalDateTime.now())
 
-    /** Copies what [uri] points to into the app; null if it can't be read. */
-    fun copy(context: Context, uri: Uri): Attachment? = runCatching {
+    /**
+     * Copies what [uri] points to into the app; null if it can't be read. Only content: addresses, as
+     * a file: one from another app could point at Jotter's own private files.
+     */
+    fun copy(context: Context, uri: Uri): Attachment? = if (uri.scheme != ContentResolver.SCHEME_CONTENT) null else runCatching {
         val resolver = context.contentResolver
         var name = "File ${stamp()}"
         resolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
@@ -54,7 +58,7 @@ object Files {
         val a = Attachment(name = name, mime = mime)
         val out = file(context, a)
         out.parentFile?.mkdirs()
-        resolver.openInputStream(uri)!!.use { input -> out.outputStream().use { input.copyTo(it) } }
+        runCatching { resolver.openInputStream(uri)!!.use { input -> out.outputStream().use { input.copyTo(it) } } }.onFailure { out.delete() }.getOrThrow()
         a.copy(size = out.length())
     }.getOrNull()
 
@@ -175,14 +179,10 @@ object Files {
         false
     }
 
+    /** Deletes an attachment's file, and its transcript if it has one. */
     fun delete(context: Context, a: Attachment) {
         runCatching { file(context, a).delete() }
-    }
-
-    /** Removes files no note refers to any more (after notes are deleted for good). */
-    fun clean(context: Context, keep: Set<String>) {
-        val dir = File(context.filesDir, DIR)
-        dir.listFiles()?.forEach { f -> if (f.name.substringBefore('.') !in keep) f.delete() }
+        Transcripts.delete(context, a.id)
     }
 
     fun sizeLabel(bytes: Long): String = when {

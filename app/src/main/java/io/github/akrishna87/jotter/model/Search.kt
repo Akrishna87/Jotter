@@ -130,7 +130,7 @@ object Search {
     /** "20261012", "2026-10-12", "day", "day-3", "week", "week-1", "month", "month-2", "year", "year-1". */
     fun since(value: String, today: LocalDate): LocalDate? {
         val v = value.lowercase()
-        Regex("(day|week|month|year)(?:-(\\d+))?").matchEntire(v)?.let { m ->
+        Regex("(day|week|month|year)(?:-(\\d{1,5}))?").matchEntire(v)?.let { m ->
             val n = m.groupValues[2].ifEmpty { "0" }.toLong()
             return when (m.groupValues[1]) {
                 "day" -> today.minusDays(n)
