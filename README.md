@@ -2,8 +2,9 @@
 
 Jotter is a **notes app** in the spirit of Evernote: notebooks and stacks, tags,
 checklists, rich formatting, photos, scans, recordings, sketches, reminders and powerful
-search. Everything stays on your phone: there are no accounts, no ads and no internet
-access.
+search. There are no accounts and no ads, and your notes aren't sent to any server of
+ours. The app goes online only to download the speech and summary models from Hugging Face,
+when you ask for them; transcribing and summarising then happen on the phone.
 
 It is one of three separate apps that work alike:
 [**Doable**](https://github.com/Akrishna87/doable) (tasks),
@@ -25,8 +26,8 @@ keeps everything.
 
 ## What it does
 
-Jotter aims to have what Evernote has, except the AI and the things that need a server
-(see the end of this list).
+Jotter aims to have what Evernote has, except the things that need a server (see the end
+of this list).
 
 - **Home**: buttons to start a note, checklist, photo, scan, recording, sketch or a note
   from a template; a **scratch pad** that becomes a note; pinned and recent notes;
@@ -41,6 +42,9 @@ Jotter aims to have what Evernote has, except the AI and the things that need a 
   and high-contrast, like a scan), **audio recordings** with a player in the note,
   **sketches**, PDFs (with a preview of the first page) and any other file. Long-press
   one to open, share or remove it.
+- **Transcripts and summaries** of recordings, made on the phone. The first time, Jotter
+  asks to download a speech model (60 or 190 MB) and, for smart summaries, a language
+  model (400 MB to 2.1 GB). Recording carries on with the screen off.
 - **Organising**: notebooks, grouped into **stacks**; **nested tags**; a default
   notebook; **shortcuts** to notes, notebooks, stacks, tags and searches; and
   **templates** (eight built in, or save any note as one).
@@ -74,7 +78,8 @@ working on notes together, Spaces, the web clipper, and searching text inside im
 
 ## How it's built
 
-Kotlin and Jetpack Compose with Material 3, and no libraries beyond AndroidX.
+Kotlin and Jetpack Compose with Material 3, and no libraries beyond AndroidX, except
+whisper.cpp and llama.cpp for transcripts and summaries (`app/src/main/cpp`).
 
 - `model/` holds the data and the logic. It is plain Kotlin (no Android imports) with
   unit tests, so a web version can reuse it later: `Markdown.kt` parses notes and powers
@@ -87,10 +92,13 @@ Kotlin and Jetpack Compose with Material 3, and no libraries beyond AndroidX.
 - `ci/smoke-test.sh` runs on an Android emulator for every build. It saves the scratch
   pad as a note, writes a note with a checklist, a tag and a reminder, checks Home, makes
   a notebook, searches in Evernote's syntax and saves the search, moves a note to the
-  trash and back, starts a note from a template, and switches to the dark theme. Screenshots from that run are attached to each release.
+  trash and back, starts a note from a template, switches to the dark theme, checks the
+  passcode lock, and records, transcribes and summarises. It first installs the last
+  release and updates it, checking that a note is kept. Screenshots from that run are
+  attached to each release.
 
 Builds are made by the [Jotter APK workflow](.github/workflows/jotter-apk.yml) on
-every push to this repo. Doable, Dayline and Jotter are signed with the same sideload key
+every push to this repo, and published only from `main`. Doable, Dayline and Jotter are signed with the same sideload key
 (`signing/sideload.keystore`), so they can share data with each other later on.
 
 Jotter started from the notes half of [Daybook](https://github.com/Akrishna87/daybook).
